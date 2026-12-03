@@ -54,6 +54,8 @@ bash scripts/ictrek_build.sh package v0.40.19_20261203 /path/to/components /path
 
 分别构建 AMD64 和 ARM64 的 `base`、`cuda12`、`cuda13`，另在 ARM64 构建 `jetpack6`。将七个组件放到同一个 `components` 目录后执行打包命令，生成两套主包、JetPack 6 附加包及 `sha256sum.txt`。在对应构建机运行实际模型验证，使用这些产物构建四个镜像并完成 SWR 推送和飞书登记。
 
+也可以给 `package` 增加末尾的 `amd64` 或 `arm64` 参数，在对应构建机只打包该架构。收齐三个压缩包后，在发布目录执行 `sha256sum ollama-linux-*.tar.zst > sha256sum.txt`，生成完整校验文件。
+
 最后在本机运行 `bash scripts/ictrek_release.sh release v0.40.19_20261203 /path/to/dist`。脚本校验产物并上传到 GitHub Release 草稿，然后启动工作流。工作流复核三个压缩包和 SHA-256 后发布正式 Release。用 `bash scripts/ictrek_release.sh status` 查看结果。
 
 ## 镜像与飞书

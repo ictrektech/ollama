@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-usage() { echo 'Usage: ictrek_build.sh build <amd64|arm64> <base|cuda12|cuda13|jetpack6> <vX.Y.Z_YYYYMMDD> <output-dir>'; echo '       ictrek_build.sh package <version> <component-dir> <output-dir>'; }
+usage() { echo 'Usage: ictrek_build.sh build <amd64|arm64> <base|cuda12|cuda13|jetpack6> <vX.Y.Z_YYYYMMDD> <output-dir>'; echo '       ictrek_build.sh package <version> <component-dir> <output-dir> [amd64|arm64]'; }
 validate_version() { [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+_[0-9]{8}$ ]] || { echo 'Expected vX.Y.Z_YYYYMMDD' >&2; exit 2; }; }
 absolute_dir() { mkdir -p "$1"; (cd "$1" && pwd); }
 
@@ -101,12 +101,18 @@ PYTOOLS
   done
   ;;
 package)
-  [[ $# == 4 ]] || { usage; exit 2; }
+  [[ $# == 4 || $# == 5 ]] || { usage; exit 2; }
   version=$2; validate_version "$version"
   components=$(absolute_dir "$3"); output=$(absolute_dir "$4")
+  case "${5:-all}" in
+    all) architectures=(amd64 arm64);;
+    amd64|arm64) architectures=("$5");;
+    *) usage; exit 2;;
+  esac
   work=$(mktemp -d "${TMPDIR:-/tmp}/ictrek-ollama-package.XXXXXX")
   trap 'rm -rf "$work"' EXIT
-  for arch in amd64 arm64; do
+  archives=()
+  for arch in "${architectures[@]}"; do
     root="$work/$arch"; mkdir -p "$root"
     for component in base cuda12 cuda13; do
       test -d "$components/$arch-$component/lib/ollama"
@@ -117,12 +123,18 @@ package)
     test -f "$root/lib/ollama/cuda_v12/libggml-cuda.so"
     test -f "$root/lib/ollama/cuda_v13/libggml-cuda.so"
     # Current upstream CMake publication already deduplicates CUDA payloads.
-    tar -C "$root" --owner=0 --group=0 -cf - bin lib | zstd -T0 -19 -o "$output/ollama-linux-$arch.tar.zst"
+    archive="ollama-linux-$arch.tar.zst"
+    tar -C "$root" --owner=0 --group=0 -cf - bin lib | zstd -T0 -19 -o "$output/$archive"
+    archives+=("$archive")
+    if [[ "$arch" == arm64 ]]; then
+      root="$components/arm64-jetpack6"
+      test -f "$root/lib/ollama/cuda_jetpack6/libggml-cuda.so"
+      archive=ollama-linux-arm64-jetpack6.tar.zst
+      tar -C "$root" --owner=0 --group=0 -cf - lib | zstd -T0 -19 -o "$output/$archive"
+      archives+=("$archive")
+    fi
   done
-  root="$components/arm64-jetpack6"
-  test -f "$root/lib/ollama/cuda_jetpack6/libggml-cuda.so"
-  tar -C "$root" --owner=0 --group=0 -cf - lib | zstd -T0 -19 -o "$output/ollama-linux-arm64-jetpack6.tar.zst"
-  (cd "$output" && sha256sum ollama-*.tar.zst >sha256sum.txt)
+  (cd "$output" && sha256sum "${archives[@]}" >sha256sum.txt)
   ;;
 *) usage; exit 2;;
 esac
