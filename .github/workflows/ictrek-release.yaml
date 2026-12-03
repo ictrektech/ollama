@@ -46,12 +46,14 @@ jobs:
           - {arch: arm64, component: base, runner: ubuntu-24.04-arm}
           - {arch: arm64, component: cuda12, runner: ubuntu-24.04-arm}
           - {arch: arm64, component: cuda13, runner: ubuntu-24.04-arm}
-          - {arch: arm64, component: jetpack5, runner: ubuntu-24.04-arm}
           - {arch: arm64, component: jetpack6, runner: ubuntu-24.04-arm}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+        with:
+          # Match upstream's pin for large type=local payload exports.
+          version: v0.37.2
       - name: Reuse unchanged native components from previous candidate
         id: native
         if: matrix.component != 'base'

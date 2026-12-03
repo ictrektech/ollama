@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-usage() { echo 'Usage: ictrek_build.sh build <amd64|arm64> <base|cuda12|cuda13|jetpack5|jetpack6> <vX.Y.Z_YYYYMMDD> <output-dir>'; echo '       ictrek_build.sh package <version> <component-dir> <output-dir>'; }
+usage() { echo 'Usage: ictrek_build.sh build <amd64|arm64> <base|cuda12|cuda13|jetpack6> <vX.Y.Z_YYYYMMDD> <output-dir>'; echo '       ictrek_build.sh package <version> <component-dir> <output-dir>'; }
 validate_version() { [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+_[0-9]{8}$ ]] || { echo 'Expected vX.Y.Z_YYYYMMDD' >&2; exit 2; }; }
 absolute_dir() { mkdir -p "$1"; (cd "$1" && pwd); }
 
@@ -16,7 +16,7 @@ build)
     base) targets=(publish-llama-server-cpu publish-go);;
     cuda12) targets=(publish-llama-server-cuda_v12);;
     cuda13) targets=(publish-llama-server-cuda_v13);;
-    jetpack5|jetpack6)
+    jetpack6)
       [[ "$arch" == arm64 ]] || { echo 'JetPack requires arm64' >&2; exit 2; }
       targets=("publish-llama-server-cuda_${component}");;
     *) usage; exit 2;;
@@ -58,11 +58,9 @@ package)
     # Current upstream CMake publication already deduplicates CUDA payloads.
     tar -C "$root" --owner=0 --group=0 -cf - bin lib | zstd -T0 -19 -o "$output/ollama-linux-$arch.tar.zst"
   done
-  for component in jetpack5 jetpack6; do
-    root="$components/arm64-$component"
-    test -f "$root/lib/ollama/cuda_$component/libggml-cuda.so"
-    tar -C "$root" --owner=0 --group=0 -cf - lib | zstd -T0 -19 -o "$output/ollama-linux-arm64-$component.tar.zst"
-  done
+  root="$components/arm64-jetpack6"
+  test -f "$root/lib/ollama/cuda_jetpack6/libggml-cuda.so"
+  tar -C "$root" --owner=0 --group=0 -cf - lib | zstd -T0 -19 -o "$output/ollama-linux-arm64-jetpack6.tar.zst"
   (cd "$output" && sha256sum ollama-*.tar.zst >sha256sum.txt)
   ;;
 *) usage; exit 2;;

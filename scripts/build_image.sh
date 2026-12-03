@@ -5,7 +5,7 @@ REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 source "$SCRIPT_DIR/feishu_release.sh"
 log() { echo "[INFO] $*"; }
 err() { echo "[ERROR] $*" >&2; }
-usage() { echo 'Usage: build_image.sh --target <amd|arm|l4t|jetpack5|thor> --version vX.Y.Z_YYYYMMDD --package-dir DIR [--sheet-title TITLE] [--no-publish] [--dry-run]'; }
+usage() { echo 'Usage: build_image.sh --target <amd|arm|l4t|thor> --version vX.Y.Z_YYYYMMDD --package-dir DIR [--sheet-title TITLE] [--no-publish] [--dry-run]'; }
 target=;version=;packages=;publish=1;dry=0;sheets=()
 FEISHU_CONFIG_FILE=${FEISHU_CONFIG_FILE:-$HOME/.feishu.json}
 FEISHU_SPREADSHEET_TOKEN=Htotsn3oahO1zxt73YMcaB1zn8e
@@ -27,7 +27,6 @@ case "$target" in
   amd) arch=amd64;prefix=amd;base=ubuntu:24.04;defaults=(AMD_with_cuda);;
   arm) arch=arm64;prefix=arm;base=ubuntu:24.04;defaults=(ARM_with_cuda ARM_without_cuda SOPHON_bm1688);;
   l4t) arch=arm64;prefix=l4t;base=nvcr.io/nvidia/l4t-jetpack:r36.4.0;overlay=jetpack6;defaults=(l4t);;
-  jetpack5) arch=arm64;prefix=l4t5;base=nvcr.io/nvidia/l4t-jetpack:r35.4.1;overlay=jetpack5;defaults=();;
   thor|thor_spark) arch=arm64;prefix=thor;base=nvcr.io/nvidia/cuda:13.0.2-runtime-ubuntu24.04;defaults=(thor_spark);;
   *) usage;exit 2;;
 esac
