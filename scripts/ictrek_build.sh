@@ -66,7 +66,7 @@ import sys
 
 dockerfile = Path(sys.argv[1])
 text = dockerfile.read_text()
-cmake = 'COPY --from=ictrek-toolchain /cmake/ /usr/local/'
+cmake = 'COPY --from=ictrek-toolchain /cmake/ /opt/ictrek/cmake/\nENV PATH=/opt/ictrek/cmake/bin:$PATH'
 ninja = 'COPY --from=ictrek-toolchain /ninja /usr/local/bin/ninja'
 go = 'COPY --from=ictrek-toolchain /go/ /usr/local/go/'
 replacements = (
