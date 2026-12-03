@@ -53,6 +53,8 @@ bash scripts/ictrek_release.sh retry v0.40.3_20261012
 
 自有流程 `.github/workflows/ictrek-release.yaml` 使用 GitHub-hosted amd64/arm64 runner；不依赖上游专用 runner、Docker Hub、macOS/Windows 签名。复用官方 Dockerfile 的 CPU、CUDA 12/13、JetPack 5/6 构建目标和 CMake presets，CPU/CUDA 的 amd64 基础开发镜像换为 AlmaLinux 8，避免加载无关 ROCm 工具链。
 
+当前 fork 基于上游 `v0.40.17`，保留 JetPack 5 和 JetPack 6 附加包。上游从 `v0.40.18` 起移除了 JetPack 5，升级到这些版本前需要先处理该平台的兼容性。
+
 产物：amd64/arm64 的 CPU+CUDA 主包，以及 JetPack 5/6 附加包、`sha256sum.txt`。版本写入二进制、OCI label、Release tag/title，格式为 `vX.Y.Z_YYYYMMDD`。正式 Release 保留完整 tag，不使用官方候选版本归并逻辑。自有 tag 不触发官方完整跨平台 release 或官方 Docker latest 流程。
 
 模型的最低版本要求按日期后缀之前的基础版本比较，例如 `0.40.3_20261012` 满足 `0.30.0`，但不能满足 `0.40.4`。同版本候选重试时，仅在 Dockerfile、原生源码、版本及编译脚本的原生编译输入完全一致且原任务成功的情况下复用 CUDA/JetPack 产物；Go/base 始终重新构建。只改变 package 分支的组装逻辑不触发原生重编译；共享辅助函数、build 分支及公共收尾仍纳入一致性校验。0.40.11 的 CUDA 去重由上游 CMake 发布阶段完成，不再调用已删除的旧去重脚本。
