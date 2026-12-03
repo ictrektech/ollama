@@ -5,6 +5,7 @@ REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 source "$SCRIPT_DIR/feishu_release.sh"
 log() { echo "[INFO] $*"; }
 err() { echo "[ERROR] $*" >&2; }
+registry_digest() { docker buildx imagetools inspect "$1" | awk '/^Digest:/ {print $2; found=1} END {exit !found}'; }
 usage() { echo 'Usage: build_image.sh --target <amd|arm|l4t> --version vX.Y.Z_YYYYMMDD --package-dir DIR [--sheet-title TITLE] [--no-publish] [--dry-run]'; }
 target=;version=;packages=;publish=1;dry=0;sheets=()
 FEISHU_CONFIG_FILE=${FEISHU_CONFIG_FILE:-$HOME/.feishu.json}
@@ -79,9 +80,9 @@ docker push "$IMAGE_URI"
 docker buildx imagetools inspect "$IMAGE_URI" >/dev/null
 if [[ "$prefix" == arm ]];then
   docker push "$IMAGE_REPO:$thor_tag"
-  arm_digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_URI")
-  thor_digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_REPO:$thor_tag")
-  [[ -n "$arm_digest" && "$arm_digest" == "$thor_digest" ]] || { err 'ARM and Thor alias digest mismatch';exit 1; }
+  arm_digest=$(registry_digest "$IMAGE_URI")
+  thor_digest=$(registry_digest "$IMAGE_REPO:$thor_tag")
+  [[ "$arm_digest" == sha256:* && "$arm_digest" == "$thor_digest" ]] || { err 'ARM and Thor alias digest mismatch';exit 1; }
 fi
 if [[ ${#sheets[@]} == 0 ]];then log 'No default sheet for this target; use --sheet-title to record it';exit 0;fi
 if [[ -n "${FEISHU_APP_ID:-}" && -n "${FEISHU_APP_SECRET:-}" ]];then :;else
