@@ -5,7 +5,7 @@ REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 source "$SCRIPT_DIR/feishu_release.sh"
 log() { echo "[INFO] $*"; }
 err() { echo "[ERROR] $*" >&2; }
-usage() { echo 'Usage: build_image.sh --target <amd|arm|l4t|thor> --version vX.Y.Z_YYYYMMDD --package-dir DIR [--sheet-title TITLE] [--no-publish] [--dry-run]'; }
+usage() { echo 'Usage: build_image.sh --target <amd|arm|l4t> --version vX.Y.Z_YYYYMMDD --package-dir DIR [--sheet-title TITLE] [--no-publish] [--dry-run]'; }
 target=;version=;packages=;publish=1;dry=0;sheets=()
 FEISHU_CONFIG_FILE=${FEISHU_CONFIG_FILE:-$HOME/.feishu.json}
 FEISHU_SPREADSHEET_TOKEN=Htotsn3oahO1zxt73YMcaB1zn8e
@@ -25,9 +25,8 @@ done
 overlay=
 case "$target" in
   amd) arch=amd64;prefix=amd;base=ubuntu:24.04;defaults=(AMD_with_cuda);;
-  arm) arch=arm64;prefix=arm;base=ubuntu:24.04;defaults=(ARM_with_cuda ARM_without_cuda SOPHON_bm1688);;
+  arm|thor|thor_spark) arch=arm64;prefix=arm;base=nvcr.io/nvidia/cuda:13.0.2-runtime-ubuntu24.04;defaults=(ARM_with_cuda ARM_without_cuda SOPHON_bm1688 thor_spark);;
   l4t) arch=arm64;prefix=l4t;base=nvcr.io/nvidia/l4t-jetpack:r36.4.0;overlay=jetpack6;defaults=(l4t);;
-  thor|thor_spark) arch=arm64;prefix=thor;base=nvcr.io/nvidia/cuda:13.0.2-runtime-ubuntu24.04;defaults=(thor_spark);;
   *) usage;exit 2;;
 esac
 if [[ ${#sheets[@]} == 0 ]]; then sheets=("${defaults[@]}");fi
@@ -68,9 +67,20 @@ assert json.load(open(sys.argv[1]))["version"]==sys.argv[2], "Container version 
 PYVERSION
 docker exec "$container" curl -fsS http://127.0.0.1:11535/metrics >/dev/null
 docker rm -f "$container" >/dev/null
+if [[ "$prefix" == arm ]]; then
+  # Existing V-Scheduler packages look up the thor prefix in the thor_spark sheet.
+  thor_tag="thor_${DATE}"
+  docker tag "$IMAGE_URI" "$IMAGE_REPO:$thor_tag"
+fi
 if [[ "$publish" == 0 ]];then exit 0;fi
 docker push "$IMAGE_URI"
 docker buildx imagetools inspect "$IMAGE_URI" >/dev/null
+if [[ "$prefix" == arm ]];then
+  docker push "$IMAGE_REPO:$thor_tag"
+  arm_digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_URI")
+  thor_digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_REPO:$thor_tag")
+  [[ -n "$arm_digest" && "$arm_digest" == "$thor_digest" ]] || { err 'ARM and Thor alias digest mismatch';exit 1; }
+fi
 if [[ ${#sheets[@]} == 0 ]];then log 'No default sheet for this target; use --sheet-title to record it';exit 0;fi
 if [[ -n "${FEISHU_APP_ID:-}" && -n "${FEISHU_APP_SECRET:-}" ]];then :;else
   FEISHU_APP_ID=$(read_feishu_field feishu_app_id)
@@ -78,17 +88,19 @@ if [[ -n "${FEISHU_APP_ID:-}" && -n "${FEISHU_APP_SECRET:-}" ]];then :;else
 fi
 [[ -n "$FEISHU_APP_ID" && -n "$FEISHU_APP_SECRET" ]] || { err 'Missing Feishu credentials';exit 1; }
 for sheet in "${sheets[@]}";do
+  sheet_tag=$TAG
+  if [[ "$prefix" == arm && "$sheet" == thor_spark ]];then sheet_tag=$thor_tag;fi
   token=$(get_feishu_token "$FEISHU_APP_ID" "$FEISHU_APP_SECRET")
   sheet_id=$(get_sheet_id_by_title "$token" "$FEISHU_SPREADSHEET_TOKEN" "$sheet")
   column=$(find_or_create_component_column_letter "$token" "$FEISHU_SPREADSHEET_TOKEN" "$sheet_id" "$COMPONENT_NAME" "$IMAGE_REPO")
   row=$(find_date_row "$token" "$FEISHU_SPREADSHEET_TOKEN" "$sheet_id" "$DATE")
   if [[ -z "$row" ]];then prepend_date_row "$token" "$FEISHU_SPREADSHEET_TOKEN" "$sheet_id" "$DATE" >/dev/null;row=4;fi
-  write_cell "$token" "$FEISHU_SPREADSHEET_TOKEN" "$sheet_id" "$column$row" "$TAG" >/dev/null
+  write_cell "$token" "$FEISHU_SPREADSHEET_TOKEN" "$sheet_id" "$column$row" "$sheet_tag" >/dev/null
   values=$(get_range_values "$token" "$FEISHU_SPREADSHEET_TOKEN" "${sheet_id}!$column$row:$column$row")
-  python3 - "$values" "$TAG" <<'PYVERIFY'
+  python3 - "$values" "$sheet_tag" <<'PYVERIFY'
 import json,sys
 response=json.loads(sys.argv[1])
 assert response.get("code")==0 and response["data"]["valueRange"]["values"]==[[sys.argv[2]]], "Feishu readback failed"
 PYVERIFY
-  log "Feishu verified: $sheet!$column$row = $TAG"
+  log "Feishu verified: $sheet!$column$row = $sheet_tag"
 done

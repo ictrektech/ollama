@@ -10,7 +10,7 @@ Start building with open models. Access the latest releases locally or in the cl
 
 ## ictrek fork
 
-This fork embeds the Ollama gateway, adds Cohere/vLLM-compatible reranking, and ships Linux CPU/CUDA/JetPack packages plus VOS service images. Both container ports `11434` and `11535` serve the same API. The scheduler stop-confirmation endpoint checks the native load/process-exit barrier so interrupted managed requests can recover safely. See [ictrek API, CI, and image release instructions](docs/ictrek.md).
+This fork embeds the Ollama gateway, adds Cohere/vLLM-compatible reranking, and ships VOS service images for AMD64, ARM64 (including Thor and DGX Spark), and Jetson Orin on JetPack 6. The AMD64 and ARM64 images include CPU fallback. Both container ports `11434` and `11535` serve the same API. The scheduler stop-confirmation endpoint checks the native load/process-exit barrier so interrupted managed requests can recover safely. See [ictrek API, CI, and image release instructions](docs/ictrek.md).
 
 Compile and verify Linux packages and VOS images on matching build hosts. Publish the verified images and record their tags in Feishu before staging the Linux archives for GitHub Release.
 

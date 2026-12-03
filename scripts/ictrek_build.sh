@@ -114,13 +114,19 @@ package)
   archives=()
   for arch in "${architectures[@]}"; do
     root="$work/$arch"; mkdir -p "$root"
-    for component in base cuda12 cuda13; do
+    selected_components=(base cuda13)
+    if [[ "$arch" == amd64 ]]; then
+      selected_components+=(cuda12)
+    fi
+    for component in "${selected_components[@]}"; do
       test -d "$components/$arch-$component/lib/ollama"
       cp -a "$components/$arch-$component/." "$root/"
     done
     test -x "$root/bin/ollama"
     test -x "$root/lib/ollama/llama-server"
-    test -f "$root/lib/ollama/cuda_v12/libggml-cuda.so"
+    if [[ "$arch" == amd64 ]]; then
+      test -f "$root/lib/ollama/cuda_v12/libggml-cuda.so"
+    fi
     test -f "$root/lib/ollama/cuda_v13/libggml-cuda.so"
     # Current upstream CMake publication already deduplicates CUDA payloads.
     archive="ollama-linux-$arch.tar.zst"

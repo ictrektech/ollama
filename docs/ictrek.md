@@ -52,7 +52,7 @@ bash scripts/ictrek_build.sh build amd64 base v0.40.19_20261203 /path/to/compone
 bash scripts/ictrek_build.sh package v0.40.19_20261203 /path/to/components /path/to/dist
 ```
 
-分别构建 AMD64 和 ARM64 的 `base`、`cuda12`、`cuda13`，另在 ARM64 构建 `jetpack6`。将七个组件放到同一个 `components` 目录后执行打包命令，生成两套主包、JetPack 6 附加包及 `sha256sum.txt`。在对应构建机运行实际模型验证，使用这些产物构建四个镜像并完成 SWR 推送和飞书登记。
+AMD64 构建 `base`、`cuda12`、`cuda13`，保留对 CUDA 12 驱动环境的支持。ARM64 构建 `base`、`cuda13`、`jetpack6`，其中 Orin 使用 JetPack 6 专用后端。将六个组件放到同一个 `components` 目录后执行打包命令，生成两套主包、JetPack 6 附加包及 `sha256sum.txt`。在对应构建机运行实际模型验证，使用这些产物构建三个镜像并完成 SWR 推送和飞书登记。
 
 也可以给 `package` 增加末尾的 `amd64` 或 `arm64` 参数，在对应构建机只打包该架构。收齐三个压缩包后，在发布目录执行 `sha256sum ollama-linux-*.tar.zst > sha256sum.txt`，生成完整校验文件。
 
@@ -66,17 +66,15 @@ bash scripts/ictrek_build.sh package v0.40.19_20261203 /path/to/components /path
 bash scripts/build_image.sh --target amd --version v0.40.3_20261012 --package-dir /path/to/release-assets
 bash scripts/build_image.sh --target arm --version v0.40.3_20261012 --package-dir /path/to/release-assets
 bash scripts/build_image.sh --target l4t --version v0.40.3_20261012 --package-dir /path/to/release-assets
-bash scripts/build_image.sh --target thor --version v0.40.3_20261012 --package-dir /path/to/release-assets
 ```
 
 | Target | Runtime base | 默认飞书 sheet |
 | --- | --- | --- |
 | amd | Ubuntu 24.04 | AMD_with_cuda |
-| arm | Ubuntu 24.04 | ARM_with_cuda、ARM_without_cuda、SOPHON_bm1688 |
+| arm | CUDA 13.0.2 / Ubuntu 24.04；用于 ARM CPU、通用 ARM CUDA、Thor 和 DGX Spark | ARM_with_cuda、ARM_without_cuda、SOPHON_bm1688、thor_spark |
 | l4t | L4T JetPack R36.4.0 + JetPack 6 overlay | l4t |
-| thor | CUDA 13.0.2 Ubuntu 24.04；不叠加 JetPack 6 | thor_spark |
 
-镜像仓库和组件列继续为 `swr.cn-southwest-2.myhuaweicloud.com/ictrek/ollama_server` / `ollama_server`。VOS 镜像 tag 保持 `amd_YYYYMMDD`、`arm_YYYYMMDD`、`l4t_YYYYMMDD`、`thor_YYYYMMDD`；二进制版本保留 `X.Y.Z_YYYYMMDD`。同平台同日期重发会覆盖该 tag。
+镜像仓库和组件列继续为 `swr.cn-southwest-2.myhuaweicloud.com/ictrek/ollama_server` / `ollama_server`。新版本构建 `amd_YYYYMMDD`、`arm_YYYYMMDD` 和 `l4t_YYYYMMDD` 三份镜像。ARM CPU 节点使用普通容器运行时，带 NVIDIA GPU 的节点使用 NVIDIA runtime。为了兼容 V-Scheduler 的包脚本，`thor_spark` 表使用 `thor_YYYYMMDD` 标签，它和 `arm_YYYYMMDD` 指向同一个镜像摘要。旧的 `thor` 和 `thor_spark` 构建参数也会构建通用 ARM 镜像。二进制版本保留 `X.Y.Z_YYYYMMDD`。同平台同日期重发会覆盖该 tag。
 
 `--no-publish` 只构建；`--dry-run` 只显示计划；`--sheet-title` 可重复指定。发布流程为 build → 双端口容器检查 → push → manifest 检查 → 写飞书 → 精确读回。构建机需要已配置的 SWR Docker 登录和飞书写入凭据。固定 spreadsheet ID 为 `Htotsn3oahO1zxt73YMcaB1zn8e`，飞书凭据来自 `FEISHU_APP_ID/SECRET` 或构建主机的 `~/.feishu.json`。
 
