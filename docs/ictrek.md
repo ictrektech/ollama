@@ -52,7 +52,7 @@ bash scripts/ictrek_build.sh build amd64 base v0.40.19_20261203 /path/to/compone
 bash scripts/ictrek_build.sh package v0.40.19_20261203 /path/to/components /path/to/dist
 ```
 
-AMD64 构建 `base`、`cuda12`、`cuda13`，保留对 CUDA 12 驱动环境的支持。ARM64 构建 `base`、`cuda13`、`jetpack6`，其中 Orin 使用 JetPack 6 专用后端。将六个组件放到同一个 `components` 目录后执行打包命令，生成两套主包、JetPack 6 附加包及 `sha256sum.txt`。在对应构建机运行实际模型验证，使用这些产物构建三个镜像并完成 SWR 推送和飞书登记。
+AMD64 构建 `base`、`cuda13`。ARM64 构建 `base`、`cuda13`、`jetpack6`，其中 Orin 使用 JetPack 6 专用后端。通用 CUDA 13 加速需要兼容的宿主 NVIDIA 驱动。将五个组件放到同一个 `components` 目录后执行打包命令，生成两套主包、JetPack 6 附加包及 `sha256sum.txt`。在对应构建机运行实际模型验证，使用这些产物构建三个镜像并完成 SWR 推送和飞书登记。
 
 也可以给 `package` 增加末尾的 `amd64` 或 `arm64` 参数，在对应构建机只打包该架构。收齐三个压缩包后，在发布目录执行 `sha256sum ollama-linux-*.tar.zst > sha256sum.txt`，生成完整校验文件。
 

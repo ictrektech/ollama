@@ -114,29 +114,22 @@ package)
   archives=()
   for arch in "${architectures[@]}"; do
     root="$work/$arch"; mkdir -p "$root"
-    selected_components=(base cuda13)
-    if [[ "$arch" == amd64 ]]; then
-      selected_components+=(cuda12)
-    fi
-    for component in "${selected_components[@]}"; do
+    for component in base cuda13; do
       test -d "$components/$arch-$component/lib/ollama"
       cp -a "$components/$arch-$component/." "$root/"
     done
     test -x "$root/bin/ollama"
     test -x "$root/lib/ollama/llama-server"
-    if [[ "$arch" == amd64 ]]; then
-      test -f "$root/lib/ollama/cuda_v12/libggml-cuda.so"
-    fi
     test -f "$root/lib/ollama/cuda_v13/libggml-cuda.so"
     # Current upstream CMake publication already deduplicates CUDA payloads.
     archive="ollama-linux-$arch.tar.zst"
-    tar -C "$root" --owner=0 --group=0 -cf - bin lib | zstd -T0 -19 -o "$output/$archive"
+    tar -C "$root" --owner=0 --group=0 -cf - bin lib | zstd -T0 -12 -o "$output/$archive"
     archives+=("$archive")
     if [[ "$arch" == arm64 ]]; then
       root="$components/arm64-jetpack6"
       test -f "$root/lib/ollama/cuda_jetpack6/libggml-cuda.so"
       archive=ollama-linux-arm64-jetpack6.tar.zst
-      tar -C "$root" --owner=0 --group=0 -cf - lib | zstd -T0 -19 -o "$output/$archive"
+      tar -C "$root" --owner=0 --group=0 -cf - lib | zstd -T0 -12 -o "$output/$archive"
       archives+=("$archive")
     fi
   done
