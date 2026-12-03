@@ -42,6 +42,20 @@ WeKnora 可选择通用 OpenAI 兼容 provider，Base URL 填 `http://<service>:
 
 Ollama fork 基于上游 `v0.40.19`。新版本的 L4T 镜像使用 JetPack 6。仍使用 JetPack 5 的设备继续使用已有的兼容版本。
 
+GitHub Actions 的 `ictrek Linux release` 并行运行 AMD64 和 ARM64 两条流程。AMD64 编译 `base` 和 `cuda13`。ARM64 编译 `base`、`cuda13` 和 `jetpack6`。各架构收齐自己的组件后立即打包和验证，再构建该架构的镜像。重复运行同一候选版本时，输入相同且已完成的 GPU 组件可复用。通用 CUDA 13 加速需要兼容的宿主 NVIDIA 驱动。
+
+在本机执行以下命令：
+
+```bash
+bash scripts/ictrek_release.sh build v0.40.19_20261203
+bash scripts/ictrek_release.sh release v0.40.19_20261203
+bash scripts/ictrek_release.sh status
+```
+
+`build` 手动验证，`release` 推送版本 tag，由 GitHub Actions 构建并将三个镜像推送到 SWR、登记飞书，最后发布含两套主包和 JetPack 6 附加包的 GitHub Release。已取消或失败且未发布的版本可用 `retry` 重试。发布工作流需要 `SWR_USERNAME`、`SWR_PASSWORD`、`FEISHU_APP_ID` 和 `FEISHU_APP_SECRET`。
+
+### 测试机构建
+
 在匹配的构建机上将 fork 源码同步到 `~/dev/repos/ollama` 下干净的版本目录，避免旧版本已删除的文件混入 Docker 构建。llama.cpp 版本以 `LLAMA_CPP_VERSION` 为准，在本地按文件名顺序应用 `llama/compat/*.patch`，再同步至构建机的 `~/dev/build/ollama`。使用 `ICTREK_LLAMA_CPP_SOURCE` 指向准备好的源码，可让 BuildKit 直接使用它。通过 `ICTREK_NATIVE_BUILD_JOBS` 限制内存较紧的构建机的并发编译数。
 
 构建机无法直连基础镜像仓库时，可用 `ICTREK_ALMALINUX_IMAGE` 指定事先导入的同版本镜像。工具下载受限时，可将 Dockerfile 和 `go.mod` 所固定的 CMake、Ninja、Go 对应架构工具准备在本地，按 `cmake/`、`ninja`、`go/` 的结构同步到构建机，并将 `ICTREK_BUILD_TOOLCHAIN` 指向该目录。NVIDIA 软件源中无法下载的 CUDA RPM 可以同步到该目录的 `rpms/cuda12/` 或 `rpms/cuda13/`，由 DNF 随对应组件安装。
@@ -52,11 +66,7 @@ bash scripts/ictrek_build.sh build amd64 base v0.40.19_20261203 /path/to/compone
 bash scripts/ictrek_build.sh package v0.40.19_20261203 /path/to/components /path/to/dist
 ```
 
-AMD64 构建 `base`、`cuda13`。ARM64 构建 `base`、`cuda13`、`jetpack6`，其中 Orin 使用 JetPack 6 专用后端。通用 CUDA 13 加速需要兼容的宿主 NVIDIA 驱动。将五个组件放到同一个 `components` 目录后执行打包命令，生成两套主包、JetPack 6 附加包及 `sha256sum.txt`。在对应构建机运行实际模型验证，使用这些产物构建三个镜像并完成 SWR 推送和飞书登记。
-
-也可以给 `package` 增加末尾的 `amd64` 或 `arm64` 参数，在对应构建机只打包该架构。收齐三个压缩包后，在发布目录执行 `sha256sum ollama-linux-*.tar.zst > sha256sum.txt`，生成完整校验文件。
-
-最后在本机运行 `bash scripts/ictrek_release.sh release v0.40.19_20261203 /path/to/dist`。脚本校验产物并上传到 GitHub Release 草稿，然后启动工作流。工作流复核三个压缩包和 SHA-256 后发布正式 Release。用 `bash scripts/ictrek_release.sh status` 查看结果。
+在 `package` 末尾加 `amd64` 或 `arm64` 可在匹配的构建机只打包该架构。打包生成对应架构压缩包和 `sha256sum.txt`，可用这些产物在匹配的构建机测试镜像。
 
 ## 镜像与飞书
 

@@ -1,0 +1,142 @@
+name: ictrek Linux platform
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      components:
+        required: true
+        type: string
+      image_targets:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      publish:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJSON(inputs.components) }}
+    name: build (${{ inputs.arch }}, ${{ matrix.component }}, ${{ inputs.runner }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+        with:
+          # Match upstream's pin for large type=local payload exports.
+          version: v0.37.2
+      - name: Reuse unchanged native component from previous candidate
+        id: native
+        if: matrix.component != 'base'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ inputs.arch }}
+          COMPONENT: ${{ matrix.component }}
+        run: bash scripts/reuse_native_component.sh "$ARCH" "$COMPONENT" "$VERSION" "$RUNNER_TEMP"
+      - name: Build component
+        if: steps.native.outputs.reused != 'true'
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ inputs.arch }}
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          bash scripts/ictrek_build.sh build "$ARCH" "$COMPONENT" "$VERSION" "$RUNNER_TEMP/component"
+          tar -C "$RUNNER_TEMP/component" -cf "$RUNNER_TEMP/component.tar" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.arch }}-${{ matrix.component }}
+          path: ${{ runner.temp }}/component.tar
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    needs: build
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.arch }}-*
+          path: components
+      - name: Assemble packages
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ inputs.arch }}
+        run: |
+          command -v zstd >/dev/null || { sudo apt-get update && sudo apt-get install -y zstd; }
+          for dir in components/*; do
+            tar -xf "$dir/component.tar" -C "$dir"
+            rm "$dir/component.tar"
+          done
+          bash scripts/ictrek_build.sh package "$VERSION" components dist "$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ictrek-linux-release-${{ inputs.arch }}
+          path: dist/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify real models and both listeners
+        env:
+          ARCH: ${{ inputs.arch }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/payload"
+          zstd -dc "dist/ollama-linux-$ARCH.tar.zst" | tar -xf - -C "$RUNNER_TEMP/payload"
+          python3 scripts/verify_gateway.py --binary "$RUNNER_TEMP/payload/bin/ollama" --work-dir "$RUNNER_TEMP/verification"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-${{ inputs.arch }}
+          path: ${{ runner.temp }}/verification/server.log
+
+  images:
+    needs: package
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.image_targets) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ictrek-linux-release-${{ inputs.arch }}
+          path: dist
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: inputs.publish
+        with:
+          registry: swr.cn-southwest-2.myhuaweicloud.com
+          username: ${{ secrets.SWR_USERNAME }}
+          password: ${{ secrets.SWR_PASSWORD }}
+      - name: Build image and publish on release tags
+        env:
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
+          PUBLISH: ${{ inputs.publish }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+        run: |
+          command -v zstd >/dev/null || { sudo apt-get update && sudo apt-get install -y zstd; }
+          args=()
+          if [[ "$PUBLISH" != true ]]; then args+=(--no-publish); fi
+          bash scripts/build_image.sh --target "$TARGET" --version "$VERSION" --package-dir dist "${args[@]}"

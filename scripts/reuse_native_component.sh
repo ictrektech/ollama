@@ -16,7 +16,7 @@ fi
 while IFS=$'\t' read -r run sha; do
   [[ "$run" != "${GITHUB_RUN_ID:?}" ]] || continue
   conclusion=$(gh api "repos/$repo/actions/runs/$run/jobs" \
-    --jq ".jobs[] | select(.name | startswith(\"build ($arch, $component,\")) | .conclusion") || continue
+    --jq ".jobs[] | select(.name | split(\" / \") | last | startswith(\"build ($arch, $component,\")) | .conclusion") || continue
   [[ "$conclusion" == success ]] || continue
   git fetch --quiet --depth=1 origin "$sha" || continue
   if ! git diff --quiet "$sha" HEAD -- Dockerfile LLAMA_CPP_VERSION llama/server llama/compat \
