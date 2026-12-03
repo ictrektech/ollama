@@ -42,7 +42,9 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/ictrek-ollama-image.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/payload"
 (cd "$packages" && sha256sum -c sha256sum.txt)
-zstd -dc "$packages/ollama-linux-$arch.tar.zst" | tar -xf - -C "$work/payload"
+runtime_files=()
+if [[ -n "$overlay" ]];then runtime_files+=(--exclude=lib/ollama/cuda_v13);fi
+zstd -dc "$packages/ollama-linux-$arch.tar.zst" | tar "${runtime_files[@]}" -xf - -C "$work/payload"
 if [[ -n "$overlay" ]];then zstd -dc "$packages/ollama-linux-arm64-$overlay.tar.zst" | tar -xf - -C "$work/payload";fi
 # Validate the binary inside the target image below: a compatible runtime can
 # be newer than the build host's glibc, so executing it on that host is invalid.

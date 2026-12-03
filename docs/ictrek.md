@@ -72,7 +72,7 @@ bash scripts/build_image.sh --target l4t --version v0.40.3_20261012 --package-di
 | --- | --- | --- |
 | amd | Ubuntu 24.04 | AMD_with_cuda |
 | arm | CUDA 13.0.2 / Ubuntu 24.04；用于 ARM CPU、通用 ARM CUDA、Thor 和 DGX Spark | ARM_with_cuda、ARM_without_cuda、SOPHON_bm1688、thor_spark |
-| l4t | L4T JetPack R36.4.0 + JetPack 6 overlay | l4t |
+| l4t | L4T JetPack R36.4.0 + JetPack 6 后端 | l4t |
 
 镜像仓库和组件列继续为 `swr.cn-southwest-2.myhuaweicloud.com/ictrek/ollama_server` / `ollama_server`。新版本构建 `amd_YYYYMMDD`、`arm_YYYYMMDD` 和 `l4t_YYYYMMDD` 三份镜像。ARM CPU 节点使用普通容器运行时，带 NVIDIA GPU 的节点使用 NVIDIA runtime。为了兼容 V-Scheduler 的包脚本，`thor_spark` 表使用 `thor_YYYYMMDD` 标签，它和 `arm_YYYYMMDD` 指向同一个镜像摘要。旧的 `thor` 和 `thor_spark` 构建参数也会构建通用 ARM 镜像。二进制版本保留 `X.Y.Z_YYYYMMDD`。同平台同日期重发会覆盖该 tag。
 
