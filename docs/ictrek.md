@@ -38,28 +38,23 @@ WeKnora 可选择通用 OpenAI 兼容 provider，Base URL 填 `http://<service>:
 
 沿用 `OLLAMA_PRELOAD_MODEL/MODELS`、`OLLAMA_PRELOAD_ENABLED`、`OLLAMA_PRELOAD_MODE`、`OLLAMA_READY_WAIT_SECONDS` 和 `OLLAMA_KEEP_ALIVE`。Go 启动生命周期会按需拉取并预热模型，原子写入 `MODELS_BASE_DIR/shared/tasks/preload-*.json` 的下载进度、速度、ETA 和状态。`rerank` mode 使用标准 `/v1/rerank`；Compose 直接运行 `ollama serve`，无需 Python 或 uvicorn。拉取/预热在后台进行，服务继续可用。
 
-## 统一 CI 与版本
+## 构建与发布
 
-```sh
-bash scripts/ictrek_release.sh check
-# 在干净且已推送的分支上运行全构建、真实模型验证及镜像构建，不发布：
-bash scripts/ictrek_release.sh build v0.40.3_20261012
-# 创建并推送版本 tag，触发同样验证，通过后发布 SWR、飞书及 GitHub Release：
-bash scripts/ictrek_release.sh release v0.40.3_20261012
-bash scripts/ictrek_release.sh status
-# 未公开 Release、CI 已失败/取消时，将同一个日期 tag 安全重试到已推送的新提交：
-bash scripts/ictrek_release.sh retry v0.40.3_20261012
+Ollama fork 基于上游 `v0.40.19`。新版本的 L4T 镜像使用 JetPack 6。仍使用 JetPack 5 的设备继续使用已有的兼容版本。
+
+在匹配的构建机上同步 fork 源码和本地准备的 llama.cpp 源码。llama.cpp 版本以 `LLAMA_CPP_VERSION` 为准，在本地按文件名顺序应用 `llama/compat/*.patch`，再同步至构建机的 `~/dev/build/ollama`。使用 `ICTREK_LLAMA_CPP_SOURCE` 指向准备好的源码，可让 BuildKit 直接使用它。通过 `ICTREK_NATIVE_BUILD_JOBS` 限制内存较紧的构建机的并发编译数。
+
+构建机无法直连基础镜像仓库时，可用 `ICTREK_ALMALINUX_IMAGE` 指定事先导入的同版本镜像。工具下载受限时，可将 Dockerfile 和 `go.mod` 所固定的 CMake、Ninja、Go 对应架构工具准备在本地，按 `cmake/`、`ninja`、`go/` 的结构同步到构建机，并将 `ICTREK_BUILD_TOOLCHAIN` 指向该目录。
+
+```bash
+export ICTREK_LLAMA_CPP_SOURCE=/path/to/prepared/llama.cpp
+bash scripts/ictrek_build.sh build amd64 base v0.40.19_20261203 /path/to/components/amd64-base
+bash scripts/ictrek_build.sh package v0.40.19_20261203 /path/to/components /path/to/dist
 ```
 
-自有流程 `.github/workflows/ictrek-release.yaml` 使用 GitHub-hosted amd64/arm64 runner；不依赖上游专用 runner、Docker Hub、macOS/Windows 签名。复用官方 Dockerfile 的 CPU、CUDA 12/13、JetPack 6 构建目标和 CMake presets，CPU/CUDA 的 amd64 基础开发镜像换为 AlmaLinux 8，避免加载无关 ROCm 工具链。
+分别构建 AMD64 和 ARM64 的 `base`、`cuda12`、`cuda13`，另在 ARM64 构建 `jetpack6`。将七个组件放到同一个 `components` 目录后执行打包命令，生成两套主包、JetPack 6 附加包及 `sha256sum.txt`。在对应构建机运行实际模型验证，使用这些产物构建四个镜像并完成 SWR 推送和飞书登记。
 
-当前 fork 基于上游 `v0.40.19`。新版本的 L4T 镜像使用 JetPack 6。仍使用 JetPack 5 的设备继续使用已有的兼容版本。
-
-产物：amd64/arm64 的 CPU+CUDA 主包，以及 JetPack 6 附加包、`sha256sum.txt`。版本写入二进制、OCI label、Release tag/title，格式为 `vX.Y.Z_YYYYMMDD`。正式 Release 保留完整 tag，不使用官方候选版本归并逻辑。自有 tag 不触发官方完整跨平台 release 或官方 Docker latest 流程。
-
-模型的最低版本要求按日期后缀之前的基础版本比较，例如 `0.40.3_20261012` 满足 `0.30.0`，但不能满足 `0.40.4`。同版本候选重试时，仅在 Dockerfile、原生源码、版本及编译脚本的原生编译输入完全一致且原任务成功的情况下复用 CUDA/JetPack 产物；Go/base 始终重新构建。只改变 package 分支的组装逻辑不触发原生重编译；共享辅助函数、build 分支及公共收尾仍纳入一致性校验。0.40.11 的 CUDA 去重由上游 CMake 发布阶段完成，不再调用已删除的旧去重脚本。
-
-发布顺序：源码编译 → 压缩包作为 CI artifact → amd64/arm64 真实模型验证 → 从同一压缩包解压组装镜像 → 双端口容器检查 → SWR 推送与飞书读回 → 公开 GitHub Release。镜像不会再次编译 Ollama；无需先公开 Release 再下载。任何前置步骤失败，GitHub Release 都不会公开。
+最后在本机运行 `bash scripts/ictrek_release.sh release v0.40.19_20261203 /path/to/dist`。脚本校验产物并上传到 GitHub Release 草稿，然后启动工作流。工作流复核三个压缩包和 SHA-256 后发布正式 Release。用 `bash scripts/ictrek_release.sh status` 查看结果。
 
 ## 镜像与飞书
 

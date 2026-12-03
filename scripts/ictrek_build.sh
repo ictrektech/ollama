@@ -23,11 +23,66 @@ build)
   esac
   # CPU/CUDA/JetPack do not need the upstream ROCm development image.
   # Retain the upstream targets, presets, dependency bundling and license generation.
+  almalinux_image=${ICTREK_ALMALINUX_IMAGE:-almalinux:8}
+  [[ "$almalinux_image" =~ ^[a-zA-Z0-9._:/-]+$ ]] || exit 2
   work=$(mktemp -d "${TMPDIR:-/tmp}/ictrek-ollama-build.XXXXXX")
   trap 'rm -rf "$work"' EXIT
   sed -e "s|rocm/dev-almalinux-8:\${ROCMVERSION}-complete AS base-amd64|almalinux:8 AS base-amd64|" \
+      -e "s| almalinux:8 AS base-| $almalinux_image AS base-|" \
       -e 's|RUN dnf install -y yum-utils ccache|RUN dnf install -y epel-release \&\& dnf install -y git yum-utils ccache|' \
       Dockerfile >"$work/Dockerfile"
+  inputs=()
+  if [[ -n "${ICTREK_NATIVE_BUILD_JOBS:-}" ]]; then
+    [[ "$ICTREK_NATIVE_BUILD_JOBS" =~ ^[1-9][0-9]*$ ]] || exit 2
+    sed -e "/^COPY cmake cmake$/a\\
+ENV CMAKE_BUILD_PARALLEL_LEVEL=$ICTREK_NATIVE_BUILD_JOBS
+" "$work/Dockerfile" >"$work/Dockerfile.jobs"
+    mv "$work/Dockerfile.jobs" "$work/Dockerfile"
+  fi
+  if [[ -n "${ICTREK_LLAMA_CPP_SOURCE:-}" ]]; then
+    llama_source=$(cd "$ICTREK_LLAMA_CPP_SOURCE" && pwd)
+    test -f "$llama_source/CMakeLists.txt"
+    # Build hosts receive the pinned source with the Ollama patches already applied.
+    sed -e '/^COPY cmake cmake$/a\
+COPY --from=ictrek-llama-cpp / /opt/ictrek/llama.cpp
+' \
+      -e 's|cmake -S llama/server --preset|cmake -S llama/server -DFETCHCONTENT_SOURCE_DIR_LLAMA_CPP=/opt/ictrek/llama.cpp -DOLLAMA_LLAMA_CPP_SKIP_COMPAT_PATCH=ON -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON --preset|' \
+      -e '/^RUN go mod download$/i\
+ARG GOPROXY=https://proxy.golang.org\
+ENV GOVCS=*:off
+' \
+      -e 's|go build -trimpath|go build -buildvcs=false -trimpath|' \
+      "$work/Dockerfile" >"$work/Dockerfile.offline"
+    mv "$work/Dockerfile.offline" "$work/Dockerfile"
+    inputs+=(--build-context "ictrek-llama-cpp=$llama_source" --build-arg "GOPROXY=${GOPROXY:-https://proxy.golang.org}")
+  fi
+  if [[ -n "${ICTREK_BUILD_TOOLCHAIN:-}" ]]; then
+    toolchain=$(cd "$ICTREK_BUILD_TOOLCHAIN" && pwd)
+    [[ -x "$toolchain/cmake/bin/cmake" && -x "$toolchain/ninja" && -x "$toolchain/go/bin/go" ]]
+    python3 - "$work/Dockerfile" <<'PYTOOLS'
+from pathlib import Path
+import re
+import sys
+
+dockerfile = Path(sys.argv[1])
+text = dockerfile.read_text()
+cmake = 'COPY --from=ictrek-toolchain /cmake/ /usr/local/'
+ninja = 'COPY --from=ictrek-toolchain /ninja /usr/local/bin/ninja'
+go = 'COPY --from=ictrek-toolchain /go/ /usr/local/go/'
+replacements = (
+    (r'^RUN curl [^\n]*Kitware[^\n]*\n(?:.*\n)*?    && rm /tmp/cmake\.tar\.gz$', cmake, 1),
+    (r'^RUN dnf install -y unzip [^\n]*\n(?:.*\n)*?    && rm /tmp/ninja\.zip$', ninja, 1),
+    (r'^(RUN apt-get update && apt-get install -y curl ccache git unzip) [^\n]*\n(?:.*\n)*?    && rm /tmp/ninja\.zip$', r'\1' + '\n' + cmake + '\n' + ninja, 1),
+    (r'^RUN curl [^\n]*golang\.org/dl/[^\n]*\n(?:.*\n)*?    && rm /tmp/go\.tar\.gz$', go, 2),
+)
+for pattern, replacement, expected in replacements:
+    text, count = re.subn(pattern, replacement, text, flags=re.MULTILINE)
+    if count != expected:
+        raise SystemExit(f'Expected {expected} upstream toolchain downloads matching {pattern}, got {count}')
+dockerfile.write_text(text)
+PYTOOLS
+    inputs+=(--build-context "ictrek-toolchain=$toolchain")
+  fi
   for target in "${targets[@]}"; do
     args=(--platform "linux/$arch" --file "$work/Dockerfile" --target "$target"
       --build-arg "GOFLAGS='-ldflags=-w -s -X=github.com/ollama/ollama/version.Version=${version#v} -X=github.com/ollama/ollama/server.mode=release'"
@@ -35,7 +90,7 @@ build)
     if [[ "${ICTREK_BUILD_CACHE:-}" == gha ]]; then
       args+=(--cache-from "type=gha,scope=ollama-$arch-$component-$target" --cache-to "type=gha,scope=ollama-$arch-$component-$target,mode=max")
     fi
-    docker buildx build "${args[@]}" .
+    docker buildx build "${args[@]}" "${inputs[@]}" .
     cp -a "$work/$target/." "$output/"
   done
   ;;

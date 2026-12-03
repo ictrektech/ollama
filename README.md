@@ -12,6 +12,8 @@ Start building with open models. Access the latest releases locally or in the cl
 
 This fork embeds the Ollama gateway, adds Cohere/vLLM-compatible reranking, and ships Linux CPU/CUDA/JetPack packages plus VOS service images. Both container ports `11434` and `11535` serve the same API. The scheduler stop-confirmation endpoint checks the native load/process-exit barrier so interrupted managed requests can recover safely. See [ictrek API, CI, and image release instructions](docs/ictrek.md).
 
+Compile and verify Linux packages and VOS images on matching build hosts. Publish the verified images and record their tags in Feishu before staging the Linux archives for GitHub Release.
+
 ## Download
 
 ### macOS
