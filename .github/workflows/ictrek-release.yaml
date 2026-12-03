@@ -26,13 +26,13 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+_[0-9]{8}$ ]]
-          [[ "$GITHUB_REF" == "refs/tags/$VERSION" ]]
-          [[ "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" == true ]]
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+_[0-9]{8}$ ]] || { echo 'Invalid release version' >&2; exit 1; }
+          [[ "$GITHUB_REF" == "refs/tags/$VERSION" ]] || { echo 'The workflow must run on the matching release tag' >&2; exit 1; }
+          [[ "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" == true ]] || { echo 'A prepared draft release is required' >&2; exit 1; }
           mkdir "$RUNNER_TEMP/ollama-release"
           cd "$RUNNER_TEMP/ollama-release"
           gh release download "$VERSION" --pattern 'ollama-linux-*.tar.zst' --pattern sha256sum.txt
           expected=(ollama-linux-amd64.tar.zst ollama-linux-arm64.tar.zst ollama-linux-arm64-jetpack6.tar.zst)
-          diff -u <(printf '%s\n' "${expected[@]}" | sort) <(awk '{print $2}' sha256sum.txt | sort)
-          sha256sum --strict --check sha256sum.txt
+          diff -u <(printf '%s\n' "${expected[@]}" | sort) <(awk '{print $2}' sha256sum.txt | sort) || exit 1
+          sha256sum --strict --check sha256sum.txt || exit 1
           gh release edit "$VERSION" --draft=false --latest
