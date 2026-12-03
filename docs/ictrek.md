@@ -42,9 +42,9 @@ WeKnora 可选择通用 OpenAI 兼容 provider，Base URL 填 `http://<service>:
 
 Ollama fork 基于上游 `v0.40.19`。新版本的 L4T 镜像使用 JetPack 6。仍使用 JetPack 5 的设备继续使用已有的兼容版本。
 
-在匹配的构建机上同步 fork 源码和本地准备的 llama.cpp 源码。llama.cpp 版本以 `LLAMA_CPP_VERSION` 为准，在本地按文件名顺序应用 `llama/compat/*.patch`，再同步至构建机的 `~/dev/build/ollama`。使用 `ICTREK_LLAMA_CPP_SOURCE` 指向准备好的源码，可让 BuildKit 直接使用它。通过 `ICTREK_NATIVE_BUILD_JOBS` 限制内存较紧的构建机的并发编译数。
+在匹配的构建机上将 fork 源码同步到 `~/dev/repos/ollama` 下干净的版本目录，避免旧版本已删除的文件混入 Docker 构建。llama.cpp 版本以 `LLAMA_CPP_VERSION` 为准，在本地按文件名顺序应用 `llama/compat/*.patch`，再同步至构建机的 `~/dev/build/ollama`。使用 `ICTREK_LLAMA_CPP_SOURCE` 指向准备好的源码，可让 BuildKit 直接使用它。通过 `ICTREK_NATIVE_BUILD_JOBS` 限制内存较紧的构建机的并发编译数。
 
-构建机无法直连基础镜像仓库时，可用 `ICTREK_ALMALINUX_IMAGE` 指定事先导入的同版本镜像。工具下载受限时，可将 Dockerfile 和 `go.mod` 所固定的 CMake、Ninja、Go 对应架构工具准备在本地，按 `cmake/`、`ninja`、`go/` 的结构同步到构建机，并将 `ICTREK_BUILD_TOOLCHAIN` 指向该目录。
+构建机无法直连基础镜像仓库时，可用 `ICTREK_ALMALINUX_IMAGE` 指定事先导入的同版本镜像。工具下载受限时，可将 Dockerfile 和 `go.mod` 所固定的 CMake、Ninja、Go 对应架构工具准备在本地，按 `cmake/`、`ninja`、`go/` 的结构同步到构建机，并将 `ICTREK_BUILD_TOOLCHAIN` 指向该目录。NVIDIA 软件源中无法下载的 CUDA RPM 可以同步到该目录的 `rpms/cuda12/` 或 `rpms/cuda13/`，由 DNF 随对应组件安装。
 
 ```bash
 export ICTREK_LLAMA_CPP_SOURCE=/path/to/prepared/llama.cpp

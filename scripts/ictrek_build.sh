@@ -82,6 +82,12 @@ for pattern, replacement, expected in replacements:
 dockerfile.write_text(text)
 PYTOOLS
     inputs+=(--build-context "ictrek-toolchain=$toolchain")
+    if [[ "$component" == cuda12 || "$component" == cuda13 ]] && [[ -d "$toolchain/rpms/$component" ]]; then
+      cuda_env="CUDA${component#cuda}VERSION"
+      sed -E '/\\$/!s|^RUN (dnf install -y cuda-toolkit-.*'"$cuda_env"'.*)$|RUN --mount=type=bind,from=ictrek-toolchain,source=/rpms/'"$component"',target=/run/ictrek-rpms \1 /run/ictrek-rpms/*.rpm|' \
+        "$work/Dockerfile" >"$work/Dockerfile.rpms"
+      mv "$work/Dockerfile.rpms" "$work/Dockerfile"
+    fi
   fi
   for target in "${targets[@]}"; do
     args=(--platform "linux/$arch" --file "$work/Dockerfile" --target "$target"
