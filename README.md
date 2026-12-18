@@ -362,3 +362,7 @@ console.log(response.message.content);
 - [Gentoo](https://github.com/gentoo/gentoo/tree/master/sci-ml/ollama)
 - [Flox](https://flox.dev/blog/ollama-part-one)
 - [Guix channel](https://codeberg.org/tusharhero/ollama-guix)
+
+### Linux shared weights
+
+During llama-server startup, `OLLAMA_LOAD_TIMEOUT` (default 5 minutes) measures inactivity. Advancing model or projector read offsets, mapped resident pages or runner major page faults renew the wait even during silent NFS loads. Without readable procfs counters, runner output and loading status remain available. Client cancellation still applies.

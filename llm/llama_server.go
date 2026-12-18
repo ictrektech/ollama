@@ -1393,6 +1393,7 @@ func (s *llamaServerRunner) WaitUntilRunning(ctx context.Context) error {
 	defer s.stopLoadTracking()
 
 	stallTimeout := envconfig.LoadTimeout()
+	weights := s.weightProgress()
 	lastActivity := s.lastLoadActivity()
 	if lastActivity.IsZero() {
 		lastActivity = s.loadStart
@@ -1441,6 +1442,10 @@ func (s *llamaServerRunner) WaitUntilRunning(ctx context.Context) error {
 			loadDeadline = lastActivity.Add(stallTimeout)
 		}
 
+		if now := time.Now(); weights.advanced(now, stallTimeout) {
+			lastActivity = now
+			loadDeadline = now.Add(stallTimeout)
+		}
 		if time.Now().After(loadDeadline) {
 			msg := s.lastErrMsg()
 			return fmt.Errorf("timed out waiting for llama-server to start - %s", msg)
